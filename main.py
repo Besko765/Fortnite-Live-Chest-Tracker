@@ -6,14 +6,12 @@ import easyocr
 import mss
 import numpy as np
 
+from storage import load_stats, save_session
+
 warnings.filterwarnings("ignore", category=UserWarning)
 
 
 def preprocess_for_ocr(frame):
-    """
-    Izoluje białe litery powiadomienia XP z tła gry.
-    Zwraca: (obraz_dla_ocr, liczba_bialych_pikseli)
-    """
     lower_white = np.array([225, 225, 225])
     upper_white = np.array([255, 255, 255])
     mask = cv2.inRange(frame, lower_white, upper_white)
@@ -24,7 +22,6 @@ def preprocess_for_ocr(frame):
 
 
 def is_valid_chest(detected_texts: list[str]) -> bool:
-    """Sprawdza podobieństwo do 'SKRZYNIA' (tolerancja na błędy OCR) z wykluczeniem amunicji."""
     full_text = " ".join(detected_texts).upper()
     if "AMUNIC" in full_text:
         return False
@@ -43,19 +40,25 @@ def main():
         "height": 150,
     }
 
+    # Wczytujemy dotychczasowy rekord z pliku JSON
+    history = load_stats()
+    previous_total = history["total_chests"]
+
+    print(f"Dotychczas otwarte skrzynki: {previous_total}")
     print("Ładowanie modelu OCR (jednorazowo ~4s)...")
     reader = easyocr.Reader(["pl"], gpu=False, verbose=False)
 
-    chest_count = 0
+    session_chests = 0
+    session_start_time = time.time()
     last_detection_time = 0
     cooldown_seconds = 3.0
 
     last_ocr_time = 0
-    ocr_interval = 0.25  # Możemy sprawdzać częściej, bo OCR odpala się tylko przy białych pikselach!
-    min_white_pixels = 80  # Próg "Strażnika pikseli"
+    ocr_interval = 0.25
+    min_white_pixels = 80
 
     with mss.MSS() as sct:
-        print("Skaner gotowy! Naciśnij 'q' w oknie podglądu, aby zakończyć.")
+        print("Skaner gotowy! Naciśnij 'q' w oknie podglądu, aby zapisać i zakończyć.")
 
         while True:
             current_time = time.time()
@@ -66,7 +69,6 @@ def main():
 
             processed, white_pixels = preprocess_for_ocr(frame)
 
-            # STRAŻNIK PIKSELI: Odpalamy ciężki OCR tylko wtedy, gdy na ekranie faktycznie pojawił się biały tekst!
             if white_pixels >= min_white_pixels and (
                 current_time - last_ocr_time >= ocr_interval
             ):
@@ -79,24 +81,25 @@ def main():
                 )
 
                 if detected_texts:
-                    print(f"[DEBUG OCR]: {detected_texts} (białe px: {white_pixels})")
-
                     if is_valid_chest(detected_texts) and (
                         current_time - last_detection_time >= cooldown_seconds
                     ):
-                        chest_count += 1
+                        session_chests += 1
                         last_detection_time = current_time
-                        print(f"\n>>> WYKRYTO SKRZYNIĘ! Łącznie: {chest_count} <<<\n")
+                        print(
+                            f">>> WYKRYTO SKRZYNIĘ! Sesja: {session_chests} | Łącznie: {previous_total + session_chests} <<<"
+                        )
 
             processed_bgr = cv2.cvtColor(processed, cv2.COLOR_GRAY2BGR)
             combined_view = np.hstack((frame, processed_bgr))
 
+            # Wyświetlamy wynik sesji oraz wynik całkowity
             cv2.putText(
                 combined_view,
-                f"Skrzynie: {chest_count}",
+                f"Sesja: {session_chests} (Total: {previous_total + session_chests})",
                 (10, 35),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                1.0,
+                0.75,
                 (0, 255, 0),
                 2,
             )
@@ -107,7 +110,14 @@ def main():
                 break
 
     cv2.destroyAllWindows()
-    print(f"Koniec sesji. Otwarte skrzynie: {chest_count}")
+
+    session_duration = time.time() - session_start_time
+    updated_stats = save_session(session_chests, session_duration)
+
+    print("\n--- PODSUMOWANIE SESJI ---")
+    print(f"Otwarte w tej sesji: {session_chests}")
+    print(f"Łącznie wszystkich skrzynek: {updated_stats['total_chests']}")
+    print("Dane zapisane w stats.json!")
 
 
 if __name__ == "__main__":

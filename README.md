@@ -16,9 +16,3 @@ External stat trackers do not accurately track chests opened per session, and re
 * EasyOCR
 * mss
 
-## Setup & Usage
-
-1. Clone the repository:
-   ```bash
-   git clone [https://github.com/YOUR_USERNAME/chester.git](https://github.com/YOUR_USERNAME/chester.git)
-   cd chester

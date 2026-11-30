@@ -8,10 +8,10 @@ def main():
     # Definiujemy wycinek ekranu (Region of Interest) w pikselach.
     # Dla ekranu Full HD (1920x1080) środek/okolice paska XP to mniej więcej te okolice:
     monitor = {
-        "top": 400,  # odległość od górnej krawędzi ekranu
-        "left": 700,  # odległość od lewej krawędzi ekranu
-        "width": 520,  # szerokość wycinka
-        "height": 280,  # wysokość wycinka
+        "top": 250,  # odległość od górnej krawędzi ekranu
+        "left": 1180,  # odległość od lewej krawędzi ekranu
+        "width": 300,  # szerokość wycinka
+        "height": 150,  # wysokość wycinka
     }
 
     with mss.MSS() as sct:
